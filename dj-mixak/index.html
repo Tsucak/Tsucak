@@ -2,282 +2,827 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>DJ mixák – zkouška 0</title>
-<style>
-  :root { --bg:#111; --card:#1d1d22; --txt:#eee; --dim:#9a9aa5; --ok:#3ecf6e; --no:#ff5a5a; --acc:#4da3ff; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--txt); font:16px/1.35 -apple-system,system-ui,sans-serif;
-         padding:8px max(10px,env(safe-area-inset-right)) 40px max(10px,env(safe-area-inset-left)); }
-  h1 { font-size:18px; margin:4px 0 8px; display:flex; justify-content:space-between; gap:8px; }
-  h1 small { color:var(--dim); font-weight:normal; font-size:13px; }
-  .grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
-  .card { background:var(--card); border-radius:10px; padding:10px; border-left:6px solid #555; }
-  .card.ano { border-left-color:var(--ok); } .card.ne { border-left-color:var(--no); }
-  .card h2 { font-size:16px; margin:0 0 4px; }
-  .how { color:var(--dim); font-size:13px; margin:0 0 6px; }
-  .ev { font-size:13px; color:#cfe3ff; margin:4px 0; word-break:break-word; min-height:1.2em; }
-  button, label.btn { display:inline-block; background:#2c2c34; color:var(--txt); border:0; border-radius:8px;
-         padding:10px 12px; margin:3px 3px 3px 0; font-size:15px; }
-  button:active, label.btn:active { background:#3a3a46; }
-  button.ano { background:#1f5a38; } button.ne { background:#6a2a2a; }
-  input[type=file] { display:none; }
-  #files { font-size:12px; color:var(--dim); max-height:70px; overflow:auto; }
-  #log { background:#000; color:#9f9; font:11px/1.3 ui-monospace,Menlo,monospace; padding:6px; border-radius:8px;
-         height:140px; overflow:auto; white-space:pre-wrap; margin-top:8px; }
-  #sum { white-space:pre-wrap; font-size:14px; }
-  .wide { grid-column:1 / -1; }
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>DJ mixák</title>
+
+<!-- ============ VZHLED: jen barvy, rozměry a tvary. Logika sem nesahá (jen nastavuje --v a třídy). ============ -->
+<style id="vzhled">
+:root {
+  --bg:#0c0c10; --panel:#17171e; --panel2:#23232e; --panel3:#2f2f3d;
+  --txt:#f2f2f5; --dim:#9a9ab0; --ok:#3ecf6e; --warn:#ffcc33; --bad:#ff5a5a;
+  --c0:#ff8a4d; --c1:#38d6a6;
+  --wave:#56607a; --wave-played:#9fb4e8; --wave-bg:#101016; --playhead:#ffffff; --loopfill:rgba(255,204,51,.28);
+  --radius:9px; --h:36px; --h2:44px; --wave-h:58px; --pad-h:34px;
+}
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--txt); overflow:hidden;
+  font:13px/1.25 -apple-system, system-ui, sans-serif; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+button, label.btn { font:inherit; color:var(--txt); background:var(--panel3); border:0; border-radius:var(--radius);
+  padding:0 8px; min-height:var(--h); display:inline-flex; align-items:center; justify-content:center; touch-action:manipulation; }
+button:active, label.btn:active { filter:brightness(1.4); }
+button.on { background:var(--c); color:#000; font-weight:700; }
+input[type=file] { display:none; }
+
+#app { height:100dvh; display:grid; grid-template-rows:auto 1fr auto; gap:5px;
+  padding:max(4px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(4px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left)); }
+
+header { display:flex; gap:6px; align-items:center; flex-wrap:nowrap; }
+header .sp { flex:1; }
+.chip { background:var(--panel); border-radius:var(--radius); padding:6px 9px; white-space:nowrap; color:var(--dim); }
+.chip.ok { color:var(--ok); } .chip.warn { color:var(--warn); } .chip.bad { color:var(--bad); }
+#btnLoad { background:#2d5fa8; font-weight:700; }
+
+main { display:grid; grid-template-columns:minmax(0,1fr) 212px minmax(0,1fr); gap:6px; min-height:0; }
+.deck { --c:var(--c0); background:var(--panel); border-radius:12px; padding:6px; display:flex; flex-direction:column; gap:5px; min-height:0; border-top:3px solid var(--c); }
+.deck[data-deck="1"] { --c:var(--c1); }
+.deck .top { display:flex; align-items:center; gap:6px; background:var(--panel2); border-radius:var(--radius); padding:5px 8px; min-height:34px; }
+.deck .tag { color:var(--c); font-weight:700; font-size:11px; letter-spacing:.5px; }
+.deck .title { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.deck .time { color:var(--dim); font-variant-numeric:tabular-nums; }
+canvas.wave { width:100%; height:var(--wave-h); border-radius:6px; background:var(--wave-bg); }
+.row { display:flex; gap:4px; align-items:center; }
+.row > button { flex:1; min-width:0; padding:0 2px; }
+.row > button.small { flex:.6; }
+.bpm { flex:1.5; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tempo { flex:1.1; text-align:center; color:var(--dim); font-variant-numeric:tabular-nums; }
+.beat { width:12px; height:12px; border-radius:50%; background:var(--panel3); flex:none; }
+.beat.on { background:var(--c); }
+.deck button.play, .deck button.cue, .deck button.sync, .deck button.mon { min-height:var(--h2); }
+.deck button.play { font-size:18px; }
+.deck button.mon { font-size:11px; }
+.pads { display:grid; grid-template-columns:auto repeat(4, 1fr); gap:4px; align-items:center; }
+.pads span.lbl { color:var(--dim); font-size:10px; width:32px; }
+.pads button { min-height:var(--pad-h); }
+.pads button.pad { background:var(--panel3); }
+.pads button.pad.on { background:var(--c); }
+
+.mixer { min-width:0; background:var(--panel); border-radius:12px; padding:6px; display:grid; grid-template-rows:1fr auto; gap:6px; min-height:0; }
+.chans { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:8px; min-height:0; }
+.chan { --c:var(--c0); display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; min-height:0; }
+.chan[data-ch="1"] { --c:var(--c1); }
+.knob { display:flex; flex-direction:column; align-items:center; gap:3px; min-height:0; }
+.knob b { font-size:10px; color:var(--dim); font-weight:600; }
+.bar { --v:.5; position:relative; flex:1; width:100%; background:var(--panel2); border-radius:6px; overflow:hidden; touch-action:none; }
+.bar::before { content:''; position:absolute; left:0; right:0; bottom:0; height:calc(var(--v) * 100%); background:var(--c); opacity:.85; }
+.bar.eq::after { content:''; position:absolute; left:0; right:0; top:50%; height:2px; background:var(--txt); opacity:.5; }
+.xf { height:38px; flex:none; }
+.bar.h { height:38px; flex:none; background:var(--panel2); }
+.bar.h::before { left:calc(var(--v) * (100% - 18px)); right:auto; width:18px; top:3px; bottom:3px; height:auto; background:var(--txt); opacity:1; border-radius:4px; }
+.bar.h::after { content:''; position:absolute; left:50%; top:0; bottom:0; width:2px; background:var(--txt); opacity:.3; }
+
+/* nižší displej (lišta prohlížeče ukrojí výšku): vše o kus menší */
+@media (max-height:380px) { :root { --h:30px; --h2:36px; --wave-h:44px; --pad-h:28px; } .deck .top { min-height:28px; padding:3px 8px; } .chip { padding:4px 8px; } }
+footer { padding-right:150px; /* vpravo dole je štítek Netlify, nic tam nedávat */ min-height:34px; }
+#msg { color:var(--warn); min-height:15px; opacity:0; transition:opacity .3s; }
+#msg.on { opacity:1; }
+#help { color:var(--txt); min-height:15px; }
+#help i { color:var(--dim); font-style:normal; }
+
+#lib, #diag { position:fixed; inset:0; background:rgba(0,0,0,.88); padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 8px max(12px,env(safe-area-inset-left)); display:flex; flex-direction:column; gap:6px; z-index:10; }
+#lib[hidden], #diag[hidden] { display:none; }
+#lib .hd { display:flex; gap:8px; align-items:center; }
+#lib .hd h2 { flex:1; margin:0; font-size:15px; }
+#libList { flex:1; overflow:auto; display:flex; flex-direction:column; gap:4px; -webkit-overflow-scrolling:touch; }
+#libList button { justify-content:space-between; text-align:left; gap:8px; min-height:44px; }
+#libList small { color:var(--dim); white-space:nowrap; }
+#diag pre { flex:1; overflow:auto; margin:0; font:11px/1.3 ui-monospace, Menlo, monospace; color:#9f9; white-space:pre-wrap; user-select:text; -webkit-user-select:text; }
 </style>
 </head>
+
 <body>
-<h1>Zkouška 0 – jde to vůbec na telefonu? <small id="ver"></small></h1>
+<div id="app">
+  <header>
+    <label class="btn" id="btnLoad" for="inFiles">Načíst hudbu</label>
+    <input type="file" id="inFiles" multiple accept=".mp3,.m4a,.aac,.wav,.aif,.aiff,.flac">
+    <button id="btnLib">Skladby (0)</button>
+    <button id="btnHelp">Nápověda: zap</button>
+    <button id="btnMidi" hidden>Zapnout MIDI</button>
+    <span class="sp"></span>
+    <span class="chip" id="chipAudio">Zvuk</span>
+    <span class="chip" id="chipMidi">Kontroler</span>
+    <span class="chip" id="ver">v?</span>
+  </header>
 
-<div class="grid">
+  <main>
+    <div id="slot0" style="display:contents"></div>
+    <section class="mixer">
+      <div class="chans">
+        <div class="chan" data-ch="0">
+          <div class="knob"><div class="bar" data-bar="0:vol"></div><b>Vol</b></div>
+          <div class="knob"><div class="bar eq" data-bar="0:mid"></div><b>Med</b></div>
+          <div class="knob"><div class="bar eq" data-bar="0:bass"></div><b>Bas</b></div>
+        </div>
+        <div class="chan" data-ch="1">
+          <div class="knob"><div class="bar" data-bar="1:vol"></div><b>Vol</b></div>
+          <div class="knob"><div class="bar eq" data-bar="1:mid"></div><b>Med</b></div>
+          <div class="knob"><div class="bar eq" data-bar="1:bass"></div><b>Bas</b></div>
+        </div>
+      </div>
+      <div class="bar h xf" data-bar="xf"></div>
+    </section>
+    <div id="slot1" style="display:contents"></div>
+  </main>
 
-<div class="card" id="c1">
-  <h2>1. Výběr hudby</h2>
-  <p class="how">Ťukni na jedno tlačítko a vyber hudbu v Souborech. Zkus obě, ať víme, co jde.</p>
-  <label class="btn" for="inDir">Vybrat složku</label>
-  <label class="btn" for="inFiles">Vybrat soubory</label>
-  <input type="file" id="inDir" webkitdirectory multiple>
-  <input type="file" id="inFiles" multiple accept=".mp3,.m4a,.aac,.wav,.aif,.aiff,.flac">
-  <div class="ev" id="ev1">Zatím nic nevybráno.</div>
-  <div id="files"></div>
-  <div class="vote" data-t="1"></div>
+  <footer>
+    <div id="msg"></div>
+    <div id="help"></div>
+  </footer>
 </div>
 
-<div class="card" id="c2">
-  <h2>2. Zvuk do sluchátek, telefon na tichý</h2>
-  <p class="how">Nasaď Bluetooth sluchátka, přepni tichý režim na „tichý“, vyber MP3 a pak M4A a ťukni na přehrát. Slyšíš to?</p>
-  <div id="play"></div>
-  <button id="tone">Zkušební tón (bez souboru)</button>
-  <button id="stop">Stop</button>
-  <div class="ev" id="ev2">–</div>
-  <div class="vote" data-t="2"></div>
+<template id="deckTpl">
+  <section class="deck">
+    <div class="top" data-k="load"><span class="tag" data-k="tag"></span><span class="title" data-k="title">ťukni a vyber skladbu</span><span class="time" data-k="time">0:00 / 0:00</span></div>
+    <canvas class="wave" data-k="wave" width="800" height="72"></canvas>
+    <div class="row">
+      <i class="beat" data-k="beat"></i>
+      <span class="bpm" data-k="bpm">— BPM</span>
+      <button class="small" data-k="half">÷2</button>
+      <button class="small" data-k="dbl">×2</button>
+      <button class="small" data-k="bpmDn">−</button>
+      <button class="small" data-k="bpmUp">+</button>
+      <button data-k="here">Doba zde</button>
+    </div>
+    <div class="row">
+      <button class="play" data-k="play">▶</button>
+      <button class="cue" data-k="cue">CUE</button>
+      <button class="sync" data-k="sync">SYNC</button>
+      <button class="mon" data-k="mon" title="Příposlech">PŘÍP.</button>
+      <button class="small" data-k="tdn">−</button>
+      <span class="tempo" data-k="tempo">0,0 %</span>
+      <button class="small" data-k="tup">+</button>
+    </div>
+    <div class="pads"><span class="lbl">CUE</span><button class="pad" data-k="cp0">1</button><button class="pad" data-k="cp1">2</button><button class="pad" data-k="cp2">3</button><button class="pad" data-k="cp3">4</button></div>
+    <div class="pads"><span class="lbl">LOOP</span><button class="pad" data-k="lp0">1</button><button class="pad" data-k="lp1">2</button><button class="pad" data-k="lp2">4</button><button class="pad" data-k="lp3">8</button></div>
+  </section>
+</template>
+
+<div id="lib" hidden>
+  <div class="hd"><h2 id="libTitle">Vyber skladbu</h2><label class="btn" for="inFiles">Načíst hudbu</label><button id="libClose">Zavřít</button></div>
+  <div id="libList"></div>
 </div>
 
-<div class="card" id="c3">
-  <h2>3. Letadlo</h2>
-  <p class="how">Pusť skladbu. Přejeď prstem z pravého horního rohu dolů, zapni Letadlo a pak znovu ZAPNI Bluetooth. Hraje dál?</p>
-  <div class="ev" id="ev3">Pozice přehrávání: –</div>
-  <div class="vote" data-t="3"></div>
+<div id="diag" hidden>
+  <div class="hd" style="display:flex;gap:8px"><button id="diagClose">Zavřít diagnostiku</button></div>
+  <pre id="diagText"></pre>
 </div>
 
-<div class="card" id="c4">
-  <h2>4. Načtení bez signálu</h2>
-  <p class="how">Zapni Letadlo, MIDIWeb úplně zavři (přejetí nahoru), otevři ho a otevři tuhle stránku. Načte se? (Vyzkoušej po tom, co jsi ji jednou měl s internetem.)</p>
-  <div class="ev" id="ev4">–</div>
-  <div class="vote" data-t="4"></div>
-</div>
-
-<div class="card" id="c5">
-  <h2>5. Zapamatovaná hodnota</h2>
-  <p class="how">Ťukni na Zapsat, MIDIWeb úplně zavři, otevři znovu. Vidíš stejné číslo u „minule“?</p>
-  <button id="wr">Zapsat hodnotu</button>
-  <div class="ev" id="ev5">–</div>
-  <div class="vote" data-t="5"></div>
-</div>
-
-<div class="card" id="c6">
-  <h2>6. Displej nezhasne</h2>
-  <p class="how">Pusť skladbu a nech telefon ležet a nesahej na něj. Zhasne displej do 2 minut? (V Nastavení → Displej a jas → Automatický zámek dej Nikdy nebo 30 s, ať je zkouška poznat.)</p>
-  <div class="ev" id="ev6">–</div>
-  <div class="vote" data-t="6"></div>
-</div>
-
-<div class="card wide" id="c7">
-  <h2>7. Kontroler při hrající hudbě</h2>
-  <p class="how">Kontroler zapoj, pusť skladbu do sluchátek a otáčej knoflíky a tlačítky. Čítač zpráv musí růst.</p>
-  <button id="midiOn">Zapnout MIDI</button>
-  <div class="ev" id="ev7">MIDI vypnuté.</div>
-  <div class="vote" data-t="7"></div>
-</div>
-
-<div class="card wide">
-  <h2>Shrnutí – ukaž ho nebo opiš</h2>
-  <div id="sum"></div>
-  <button id="reset">Smazat odpovědi</button>
-</div>
-</div>
-
-<div id="log"></div>
-
+<!-- ============ LOGIKA ============ -->
 <script>
 'use strict';
-const VERSION = 'zkouška 0 · v0.1';
+const VERSION = '1.0 · etapy 1–3';
+
+/*==LOGIC==*/
+// Čisté funkce bez prohlížeče, ověřuje je test/logic.test.js.
+const MAXDUR = 720; // s, delší soubory odmítneme (paměť)
+
+// Mapa MIDI z kapitoly 6 zadání (ověřená). Kanál 1.
+const DECK_MAP = [
+  { play:0x21, cue:0x22, sync:0x23, sPlay:0x24, sCue:0x25, sSync:0x26,
+    pad:{cue:0x01, fx:0x09, smp:0x11, loop:0x19}, sPad:{cue:0x05, fx:0x0D, smp:0x15, loop:0x1D},
+    vol:0x39, mid:0x3B, bass:0x3C, jog:0x30, sJog:0x37 },
+  { play:0x51, cue:0x52, sync:0x53, sPlay:0x54, sCue:0x55, sSync:0x56,
+    pad:{cue:0x31, fx:0x39, smp:0x41, loop:0x49}, sPad:{cue:0x35, fx:0x3D, smp:0x45, loop:0x4D},
+    vol:0x3D, mid:0x3F, bass:0x40, jog:0x31, sJog:0x38 },
+];
+const COMMON_NOTES = { 0x2F:'shift', 0x30:'mode', 0x2B:'rec', 0x2C:'sRec', 0x2D:'scratch', 0x2E:'sScratch' };
+const XF_CC = 0x36;
+
+const MAPS = (() => {
+  const notes = new Map(), ccs = new Map();
+  DECK_MAP.forEach((m, d) => {
+    for (const a of ['play','cue','sync','sPlay','sCue','sSync']) notes.set(m[a], { a, d });
+    for (const mode of ['cue','fx','smp','loop']) for (let i = 0; i < 4; i++) {
+      notes.set(m.pad[mode] + i,  { a:'pad', d, mode, i, shift:false });
+      notes.set(m.sPad[mode] + i, { a:'pad', d, mode, i, shift:true });
+    }
+    for (const a of ['vol','mid','bass','jog','sJog']) ccs.set(m[a], { a, d });
+  });
+  for (const n in COMMON_NOTES) notes.set(+n, { a:COMMON_NOTES[n] });
+  ccs.set(XF_CC, { a:'xf' });
+  return { notes, ccs };
+})();
+
+function decodeMidi(data) {
+  if (!data || data.length < 3 || (data[0] & 0x0F) !== 0) return null; // jen kanál 1
+  const t = data[0] & 0xF0;
+  if (t === 0x90 || t === 0x80) { const a = MAPS.notes.get(data[1]); return a ? Object.assign({ down: t === 0x90 && data[2] > 0 }, a) : null; }
+  if (t === 0xB0) { const a = MAPS.ccs.get(data[1]); return a ? Object.assign({ v: data[2] }, a) : null; }
+  return null;
+}
+
+// Jog: 1–63 doprava, 65–127 doleva (hodnota − 128). Směr zatím nepotvrzený.
+function jogDelta(v) { return v >= 1 && v <= 63 ? v : v >= 65 && v <= 127 ? v - 128 : 0; }
+
+// Filtr proti cvrnknutí: součet kroků ve zhruba čtvrtsekundovém okně musí přesáhnout mrtvou zónu.
+function makeJog(dz = 4, tau = 0.25) {
+  let acc = 0, last = 0;
+  const decay = t => { acc *= Math.exp(-Math.max(0, t - last) / tau); last = t; };
+  return {
+    push(delta, t) { decay(t); acc += delta; return (Math.abs(acc) > dz && Math.sign(acc) === Math.sign(delta)) ? delta : 0; },
+    eff(t) { decay(t); const m = Math.abs(acc) - dz; return m > 0 ? Math.sign(acc) * m : 0; },
+  };
+}
+
+const eqDb = v => v <= 64 ? (v - 64) / 64 * 40 : (v - 64) / 63 * 6;   // 64 = beze změny, 0 = −40 dB (téměř vypnuto)
+const volGain = v => Math.pow(v / 127, 2);
+const xfGains = v => { const x = v / 127 * Math.PI / 2; return [Math.cos(x), Math.sin(x)]; }; // stejný výkon
+
+const frac = x => x - Math.floor(x);
+const fmtTime = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+
+// Sync: nové tempo (poměr rychlosti) pro deck "me" podle decku "ot". Zkusí i poloviční a dvojnásobné BPM.
+function syncPlan(me, ot) {
+  if (!me.bpm || !ot.bpm) return { err: 'chybí BPM.' };
+  const target = ot.bpm * ot.rate;
+  let best = null;
+  for (const m of [1, 0.5, 2]) { const r = target * m / me.bpm, dev = Math.abs(r - 1); if (!best || dev < best.dev - 1e-9) best = { mult: m, rate: r, dev }; }
+  if (best.dev > 0.16) return { err: 'tempo skladeb je od sebe moc daleko (musel bych ho změnit o ' + Math.round(best.dev * 100) + ' %, nejvýš lze 16 %).' };
+  return { rate: best.rate, mult: best.mult };
+}
+// O kolik sekund (v čase skladby) posunout deck "me", aby jeho doby sedly na doby "ot".
+function phaseShift(me, ot, mult) {
+  const bo = (ot.pos - ot.beat1) / (60 / ot.bpm), bm = (me.pos - me.beat1) / (60 / me.bpm);
+  let d = frac(bo * mult) - frac(bm); d -= Math.round(d);
+  return d * (60 / me.bpm);
+}
+// Smyčka o n dobách od nejbližší doby. null = přesáhla by konec.
+function loopRange(pos, beat1, bpm, n, dur) {
+  const bl = 60 / bpm; let s = beat1 + Math.round((pos - beat1) / bl) * bl; if (s < 0) s += bl;
+  const e = s + n * bl; return e > dur ? null : { start: s, end: e, n };
+}
+
+// Detekce BPM a první doby. chans = pole Float32Array (mono nebo stereo). Generátor (kvůli dělení práce, ať nezasekne UI).
+function* detectBpm(chans, sr) {
+  const total = chans[0].length, hop = 512, fps = sr / hop;
+  const segLen = Math.min(total, Math.floor(150 * sr));
+  const segStart = total > segLen * 1.2 ? Math.floor((total - segLen) * 0.3) : 0;
+  const n = Math.floor(segLen / hop);
+  if (n < 256) return null;
+  const c0 = chans[0], c1 = chans.length > 1 ? chans[1] : null;
+  const lo = new Float32Array(n), hi = new Float32Array(n), a = 1 - Math.exp(-2 * Math.PI * 200 / sr);
+  let lp = 0;
+  for (let i = 0; i < n; i++) {
+    let eL = 0, eH = 0; const b = segStart + i * hop;
+    for (let j = 0; j < hop; j++) { let s = c0[b + j]; if (c1) s = (s + c1[b + j]) * 0.5; lp += a * (s - lp); const h = s - lp; eL += lp * lp; eH += h * h; }
+    lo[i] = Math.sqrt(eL / hop); hi[i] = Math.sqrt(eH / hop);
+    if ((i & 255) === 255) yield;
+  }
+  let mL = 0, mH = 0; for (let i = 0; i < n; i++) { mL += lo[i]; mH += hi[i]; }
+  mL = mL / n || 1; mH = mH / n || 1;
+  const raw = new Float32Array(n);
+  for (let i = 1; i < n; i++) raw[i] = Math.max(0, lo[i] - lo[i - 1]) / mL + Math.max(0, hi[i] - hi[i - 1]) / mH;
+  const pre = new Float64Array(n + 1); for (let i = 0; i < n; i++) pre[i + 1] = pre[i] + raw[i];
+  const w = Math.round(fps), env = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const l = Math.max(0, i - w), r = Math.min(n, i + w + 1); env[i] = Math.max(0, raw[i] - (pre[r] - pre[l]) / (r - l)); }
+  yield;
+  const ac = lag => {
+    const ii = Math.floor(lag), fr = lag - ii, lim = n - 2 - ii; if (lim < 50) return 0;
+    let s = 0; for (let i = 0; i < lim; i++) s += env[i] * (env[i + ii] * (1 - fr) + env[i + ii + 1] * fr);
+    return s / lim;
+  };
+  // několik násobků doby (1, 2, 4, 8, 16): delší vzdálenost = jemnější rozlišení BPM, i když jsou nástupy zaokrouhlené na rámce
+  const score = bpm => { const L = 60 / bpm * fps; let s = 0, w = 1; for (const k of [1, 2, 4, 8, 16]) { s += w * ac(k * L); w -= 0.15; } return s; };
+  const prior = bpm => Math.exp(-0.5 * Math.pow(Math.log2(bpm / 125) / 0.7, 2));
+  let best = 0, bs = -1;
+  for (let bpm = 70; bpm <= 180; bpm += 0.25) { const s = score(bpm) * prior(bpm); if (s > bs) { bs = s; best = bpm; } if (((bpm - 70) * 4 & 15) === 0) yield; }
+  let fine = best, fs = -1;
+  for (let bpm = best - 0.5; bpm <= best + 0.5; bpm += 0.02) { const s = score(bpm); if (s > fs) { fs = s; fine = bpm; } }
+  yield;
+  // fáze: kde v taktu padají nástupy
+  const sm = new Float32Array(n); for (let i = 1; i < n - 1; i++) sm[i] = 0.25 * env[i - 1] + 0.5 * env[i] + 0.25 * env[i + 1];
+  const P = 60 / fine * fps; let pBest = -1, pAt = 0;
+  for (let ph = 0; ph < P; ph += 0.25) {
+    let s = 0; for (let f = ph; f < n - 1; f += P) { const i = Math.floor(f), r = f - i; s += sm[i] * (1 - r) + sm[i + 1] * r; }
+    if (s > pBest) { pBest = s; pAt = ph; }
+  }
+  // zpřesnění: u každé předpokládané doby najdi skutečný nástup, přímka přes ně dá přesné BPM i fázi (jinak by chyba rostla se vzdáleností od začátku)
+  let slope = P, icpt = pAt;
+  const pick = () => {
+    const xs = [], ys = [], vs = [];
+    for (let k = 0; ; k++) {
+      const f = icpt + k * slope; if (f > n - 3) break; const c = Math.round(f); let bi = -1, bv = 0;
+      for (let i = Math.max(1, c - 2); i <= Math.min(n - 2, c + 2); i++) if (env[i] > bv) { bv = env[i]; bi = i; }
+      if (bi > 0) { xs.push(k); ys.push(bi + (env[bi + 1] - env[bi - 1]) / (env[bi - 1] + env[bi] + env[bi + 1])); vs.push(bv); }
+    }
+    const med = vs.slice().sort((p, q) => p - q)[vs.length >> 1] || 0;
+    return xs.map((x, i) => [x, ys[i]]).filter((_, i) => vs[i] >= 0.25 * med);
+  };
+  const fit = pts => {
+    const m = pts.length; let sx = 0, sy = 0, sxx = 0, sxy = 0;
+    for (const [x, y] of pts) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+    const d = m * sxx - sx * sx; return d ? { s: (m * sxy - sx * sy) / d, a: (sy * sxx - sx * sxy) / d } : null;
+  };
+  for (let round = 0; round < 3; round++) {
+    let pts = pick(); let f = pts.length >= 8 ? fit(pts) : null; if (!f) break;
+    for (let r = 0; r < 2; r++) { const keep = pts.filter(([x, y]) => Math.abs(y - (f.a + f.s * x)) < 1.0); if (keep.length < 8) break; pts = keep; f = fit(pts) || f; }
+    if (Math.abs(60 * fps / f.s - fine) / fine > 0.01) break;      // nesedí s hrubým odhadem, nevěř tomu
+    slope = f.s; icpt = f.a;
+  }
+  const bpmOut = 60 * fps / slope, bl = 60 / bpmOut;
+  let t = (segStart / sr + (icpt + 0.5) / fps) % bl; if (t < 0) t += bl;
+  return { bpm: Math.round(bpmOut * 100) / 100, beat1: t };
+}
+/*==/LOGIC==*/
+
+// ================= Dál už prohlížeč =================
 const $ = id => document.getElementById(id);
-const t0 = new Date();
-const hh = d => d.toLocaleTimeString('cs-CZ');
-$('ver').textContent = VERSION;
+const nowS = () => performance.now() / 1000;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const setText = (el, t) => { if (el.textContent !== t) el.textContent = t; };
+const hh = () => new Date().toLocaleTimeString('cs-CZ');
 
 // ---- diagnostika na obrazovce ----
-const logEl = $('log');
-function log(m) { logEl.textContent += hh(new Date()) + ' ' + m + '\n'; logEl.scrollTop = logEl.scrollHeight; }
-window.addEventListener('error', e => log('CHYBA: ' + e.message + ' (' + (e.lineno||'?') + ')'));
-window.addEventListener('unhandledrejection', e => log('SLIB ODMÍTNUT: ' + (e.reason && e.reason.message || e.reason)));
-log('start ' + VERSION + ' | online=' + navigator.onLine);
-log('UA: ' + navigator.userAgent);
+const logs = []; let errCount = 0, diagOpen = false;
+function log(m) { logs.push(hh() + ' ' + m); if (logs.length > 300) logs.shift(); }
+window.addEventListener('error', e => { errCount++; log('CHYBA: ' + e.message + ' (řádek ' + (e.lineno || '?') + ')'); });
+window.addEventListener('unhandledrejection', e => { errCount++; log('SLIB ODMÍTNUT: ' + (e.reason && e.reason.message || e.reason)); });
 
-// ---- ano/ne hlasování, ukládá se do localStorage ----
-const NAMES = {1:'výběr souborů',2:'MP3+M4A do BT, tichý',3:'letadlo',4:'načtení bez signálu',5:'paměť přežila zavření',6:'displej nezhasl',7:'MIDI při hrající hudbě'};
-let votes = {};
-try { votes = JSON.parse(localStorage.getItem('dj0.votes') || '{}'); } catch (e) {}
-function saveVotes() { try { localStorage.setItem('dj0.votes', JSON.stringify(votes)); } catch (e) { log('localStorage nejde: ' + e.message); } }
-function renderVotes() {
-  for (const n in NAMES) $('c'+n).className = 'card ' + (votes[n] || '');
-  $('sum').textContent = Object.keys(NAMES).map(n => n + '. ' + NAMES[n] + ': ' + (votes[n] === 'ano' ? 'ANO' : votes[n] === 'ne' ? 'NE' : '?')).join('\n');
+// ---- zprávy a nápověda ----
+let msgT = 0;
+function say(t) { log('zpráva: ' + t); $('msg').textContent = t; $('msg').classList.add('on'); clearTimeout(msgT); msgT = setTimeout(() => $('msg').classList.remove('on'), 6000); }
+
+// ---- trvalá paměť (patří k adrese stránky) ----
+const store = {
+  get(k, def) { try { const v = localStorage.getItem('dj.' + k); return v == null ? def : JSON.parse(v); } catch (e) { return def; } },
+  set(k, v) { try { localStorage.setItem('dj.' + k, JSON.stringify(v)); } catch (e) { log('paměť: ' + e.message); } },
+};
+let metaAll = store.get('meta', {});
+const keyOf = f => f.name + '|' + f.size;
+function saveMeta(d) {
+  if (!d.key) return;
+  metaAll[d.key] = { bpm: d.bpm, beat1: d.beat1, cue: d.cue, cues: d.cues };
+  store.set('meta', metaAll);
 }
-document.querySelectorAll('.vote').forEach(el => {
-  const n = el.dataset.t;
-  el.innerHTML = '<button class="ano">Ano, jde</button><button class="ne">Ne</button>';
-  el.children[0].onclick = () => { votes[n] = 'ano'; saveVotes(); renderVotes(); };
-  el.children[1].onclick = () => { votes[n] = 'ne'; saveVotes(); renderVotes(); };
-});
-$('reset').onclick = () => { votes = {}; saveVotes(); renderVotes(); };
-renderVotes();
 
-// ---- 1. výběr souborů ----
-const AUDIO = /\.(mp3|m4a|aac|wav|aif|aiff|flac)$/i;
-let tracks = [];
-function onPick(input, how) {
-  const all = [...input.files];
-  tracks = all.filter(f => AUDIO.test(f.name));
-  $('ev1').textContent = how + ': vybráno ' + all.length + ' souborů, z toho zvukových ' + tracks.length + '.';
-  $('files').textContent = tracks.map(f => f.name + ' (' + (f.size/1048576).toFixed(1) + ' MB)').join('\n') || '';
-  log('výběr ' + how + ': ' + all.length + ' / zvuk ' + tracks.length);
-  renderPlayButtons();
-}
-$('inDir').onchange = e => onPick(e.target, 'složka');
-$('inFiles').onchange = e => onPick(e.target, 'soubory');
+// ---- stav decků ----
+const decks = [0, 1].map(i => ({
+  i, name: '', key: null, buf: null, wf: null, loading: false, analyzing: false, token: 0,
+  playing: false, posAt: 0, tAt: 0, tempo: 0, nudge: 1, rate: 1, src: null, sg: null,
+  loop: null, cue: 0, cues: [null, null, null, null], cueHold: false,
+  bpm: 0, beat1: 0, synced: false, mon: false,
+  vol: 127, mid: 64, bass: 64,           // dokud se knoflík nepohne: hlasitost naplno, Medium a Bass uprostřed
+  jogN: makeJog(), jogT: makeJog(), n: null, ui: {},
+}));
+let xfv = 64;
+window.__dj = { decks, get ctx() { return ctx; }, get G() { return G; }, curPos: d => curPos(d) };   // jen pro automatické zkoušky
 
-// ---- 2. přehrávání ----
-let ctx = null, src = null, playing = false, startedAt = 0;
-function ensureCtx() {
+// ---- zvuk ----
+let ctx = null, G = null;
+function ensureAudio() {
   if (!ctx) {
-    if (navigator.audioSession) { try { navigator.audioSession.type = 'playback'; log('audioSession.type=playback'); } catch (e) { log('audioSession chyba: ' + e.message); } }
-    else log('navigator.audioSession NEexistuje');
+    try { if (navigator.audioSession) { navigator.audioSession.type = 'playback'; log('audioSession=playback'); } else log('audioSession není'); } catch (e) { log('audioSession: ' + e.message); }
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    ctx.onstatechange = () => log('AudioContext stav: ' + ctx.state);
-    log('AudioContext vytvořen, vzorkování ' + ctx.sampleRate + ' Hz, stav ' + ctx.state);
+    ctx.onstatechange = () => { log('AudioContext: ' + ctx.state); updateChips(); };
+    buildGraph();
+    log('AudioContext ' + ctx.sampleRate + ' Hz, stav ' + ctx.state);
   }
+  if (ctx.state !== 'running') ctx.resume().catch(e => log('resume: ' + e.message));
   return ctx;
 }
-function stopAll() {
-  if (src) { try { src.stop(); } catch (e) {} src = null; }
-  playing = false; releaseWake();
+function buildGraph() {
+  const mk = (type, f) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; return n; };
+  const mono = (g = ctx.createGain()) => { g.channelCount = 1; g.channelCountMode = 'explicit'; g.channelInterpretation = 'speakers'; return g; };
+  const mainBus = ctx.createGain(); mainBus.gain.value = 0.6;                 // rezerva hlasitosti pro dva decky naplno
+  const lim = ctx.createDynamicsCompressor();                                   // limiter
+  lim.threshold.value = -4; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.003; lim.release.value = 0.15;
+  const out = ctx.createGain(); out.gain.value = 0.9;
+  const normal = ctx.createGain(), split = ctx.createGain(); split.gain.value = 0;
+  const merger = ctx.createChannelMerger(2), mainMono = mono(), cueBus = mono();
+  mainBus.connect(lim); lim.connect(out); out.connect(normal); normal.connect(ctx.destination);
+  out.connect(mainMono); mainMono.connect(merger, 0, 1);                        // pravé ucho: hlavní mix
+  cueBus.connect(merger, 0, 0); merger.connect(split); split.connect(ctx.destination); // levé ucho: příposlech
+  G = { mainBus, normal, split, cueBus };
+  decks.forEach(d => {
+    const inp = ctx.createGain(), bass = mk('lowshelf', 250), mid = mk('peaking', 1000), cueSend = ctx.createGain(), vol = ctx.createGain(), xf = ctx.createGain();
+    mid.Q.value = 0.6; cueSend.gain.value = 0;
+    inp.connect(bass); bass.connect(mid); mid.connect(cueSend); cueSend.connect(cueBus);   // příposlech: za EQ, před hlasitostí a crossfaderem
+    mid.connect(vol); vol.connect(xf); xf.connect(mainBus);
+    d.n = { inp, bass: bass.gain, mid: mid.gain, cueSend: cueSend.gain, vol: vol.gain, xf: xf.gain };
+    applyKnob(d, 'vol'); applyKnob(d, 'mid'); applyKnob(d, 'bass'); d.n.cueSend.value = d.mon ? 1 : 0;
+  });
+  applyXf(); applyRouting();
 }
-function startSrc(buffer, label) {
-  stopAll();
-  src = ctx.createBufferSource(); src.buffer = buffer; src.loop = true;
-  const g = ctx.createGain(); g.gain.value = 0.5;   // stačí na zkoušku, není to limiter
-  src.connect(g); g.connect(ctx.destination); src.start();
-  startedAt = ctx.currentTime; playing = true; acquireWake();
-  log('hraje: ' + label);
+const T = () => ctx.currentTime;
+function applyKnob(d, k) {
+  if (!ctx) return;
+  if (k === 'vol') d.n.vol.setTargetAtTime(volGain(d.vol), T(), 0.015);
+  else d.n[k].setTargetAtTime(eqDb(d[k]), T(), 0.015);
 }
-async function playFile(f) {
-  try {
-    ensureCtx(); await ctx.resume();
-    const t = performance.now();
-    const buf = await ctx.decodeAudioData(await f.arrayBuffer());
-    log('rozbaleno ' + f.name + ' za ' + Math.round(performance.now()-t) + ' ms, ' + buf.duration.toFixed(0) + ' s, ' + buf.sampleRate + ' Hz');
-    startSrc(buf, f.name);
-    $('ev2').textContent = 'Hraje: ' + f.name + ' (' + Math.round(buf.duration) + ' s) – stav ' + ctx.state;
-  } catch (e) { $('ev2').textContent = 'NEJDE: ' + e.message; log('přehrání selhalo: ' + (e.name||'') + ' ' + e.message); }
+function applyXf() { if (!ctx) return; const g = xfGains(xfv); decks.forEach((d, i) => d.n.xf.setTargetAtTime(g[i], T(), 0.015)); }
+function applyRouting() {
+  if (!ctx) return;
+  const any = decks.some(d => d.mon);
+  G.normal.gain.setTargetAtTime(any ? 0 : 1, T(), 0.02); G.split.gain.setTargetAtTime(any ? 1 : 0, T(), 0.02);
+  decks.forEach(d => d.n.cueSend.setTargetAtTime(d.mon ? 1 : 0, T(), 0.02));
 }
-function renderPlayButtons() {
-  const box = $('play'); box.innerHTML = '';
-  tracks.slice(0, 8).forEach(f => {
-    const b = document.createElement('button');
-    b.textContent = '▶ ' + f.name.slice(0, 28);
-    b.onclick = () => playFile(f);
-    box.appendChild(b);
+
+// ---- přehrávač decku ----
+function curPos(d) {
+  if (!d.buf) return 0;
+  if (!d.playing) return d.posAt;
+  let p = d.posAt + (T() - d.tAt) * d.rate;
+  if (d.loop && p >= d.loop.end) p = d.loop.start + (p - d.loop.start) % (d.loop.end - d.loop.start);
+  return Math.min(p, d.buf.duration);
+}
+function rebase(d) { if (d.playing) { d.posAt = curPos(d); d.tAt = T(); } }
+function setRate(d) { rebase(d); d.rate = (1 + d.tempo) * d.nudge; if (d.src) d.src.playbackRate.value = d.rate; }
+function startSource(d, offset) {
+  ensureAudio();
+  const s = ctx.createBufferSource(), g = ctx.createGain(), t = T();
+  s.buffer = d.buf; s.playbackRate.value = d.rate;
+  if (d.loop) { s.loop = true; s.loopStart = d.loop.start; s.loopEnd = d.loop.end; }
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + 0.004);   // krátký náběh proti lupnutí
+  s.connect(g); g.connect(d.n.inp);
+  s.onended = () => { if (d.src === s) { d.src = null; d.playing = false; d.posAt = d.buf ? d.buf.duration : 0; d.cueHold = false; wakeUpdate(); } };
+  s.start(0, Math.max(0, Math.min(offset, d.buf.duration - 0.001)));
+  d.src = s; d.sg = g; d.playing = true; d.posAt = offset; d.tAt = t; wakeUpdate();
+}
+function stopSource(d) {
+  const s = d.src, g = d.sg; d.src = null; d.playing = false;
+  if (s) { const t = T(); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.002); try { s.stop(t + 0.02); } catch (e) {} s.onended = () => { try { s.disconnect(); g.disconnect(); } catch (e) {} }; }
+  wakeUpdate();
+}
+function pause(d) { const p = curPos(d); stopSource(d); d.posAt = p; }
+function seek(d, t) {
+  if (!d.buf) return;
+  t = Math.max(0, Math.min(t, d.buf.duration));
+  if (d.loop && (t < d.loop.start - 0.02 || t >= d.loop.end)) clearLoop(d);
+  const was = d.playing; if (was) stopSource(d);
+  d.posAt = t; if (was) startSource(d, t);
+}
+function onPlay(d) {
+  if (!d.buf) return;
+  if (d.cueHold) { d.cueHold = false; return; }                // Play během držení Cue: hraje dál
+  if (!ctx || ctx.state !== 'running') say('Zvuk čeká na ťuknutí: ťukni jednou kamkoliv na displej.');   // iOS pustí zvuk jen po ťuknutí, z kontroleru to nejde
+  if (d.playing) pause(d); else startSource(d, d.posAt >= d.buf.duration - 0.05 ? 0 : d.posAt);
+}
+function cueDown(d) {
+  if (!d.buf) return;
+  if (d.playing) { stopSource(d); d.posAt = d.cue; d.cueHold = false; return; }
+  if (Math.abs(d.posAt - d.cue) > 0.02) { d.cue = d.posAt; saveMeta(d); }
+  d.cueHold = true; startSource(d, d.cue);
+}
+function cueUp(d) { if (d.cueHold) { d.cueHold = false; stopSource(d); d.posAt = d.cue; } }
+function toStart(d) { if (!d.buf) return; d.cueHold = false; if (d.playing) stopSource(d); clearLoop(d); d.posAt = 0; }
+function cuePad(d, i, shift) {
+  if (!d.buf) return;
+  if (shift) d.cues[i] = null; else if (d.cues[i] == null) d.cues[i] = curPos(d); else seek(d, d.cues[i]);
+  saveMeta(d);
+}
+function clearLoop(d) { rebase(d); d.loop = null; if (d.src) d.src.loop = false; }
+function loopPad(d, i) {
+  const n = [1, 2, 4, 8][i]; if (!d.buf) return;
+  if (d.loop && d.loop.n === n) { clearLoop(d); return; }
+  if (!d.bpm) { say('Smyčka potřebuje BPM.'); return; }
+  const r = loopRange(curPos(d), d.beat1, d.bpm, n, d.buf.duration);
+  if (!r) { say('Smyčka by přesáhla konec skladby.'); return; }
+  rebase(d); d.loop = r;
+  if (d.src) { d.src.loopStart = r.start; d.src.loopEnd = r.end; d.src.loop = true; }
+}
+function setTempo(d, t, manual) { d.tempo = Math.max(-0.16, Math.min(0.16, t)); if (manual) d.synced = false; setRate(d); }
+function jogTempo(d, delta) {
+  const lim = Math.max(0.08, Math.abs(d.tempo));                   // ±8 %, ale co zařídil sync (až 16 %), se nezkrátí skokem
+  setTempo(d, Math.max(-lim, Math.min(lim, d.tempo + delta * 0.0004)), true);
+}
+function jog(d, delta) {
+  if (!d.buf || !delta) return;
+  const t = nowS();
+  const ok = d.jogN.push(delta, t);
+  if (!d.playing && ok) seek(d, d.posAt + ok * 0.015);             // v pauze posouvá pozici (hraní řeší tick jako krátké zrychlení/zpomalení)
+}
+function doSync(d) {
+  const o = decks[1 - d.i];
+  if (!d.buf || !o.buf) { say('Sync: na obou deckách musí být skladba.'); return; }
+  if (d.analyzing || o.analyzing) { say('Sync: počkej, ještě se počítá BPM.'); return; }
+  const plan = syncPlan({ bpm: d.bpm, rate: 1 }, { bpm: o.bpm, rate: 1 + o.tempo });
+  if (plan.err) { say('Sync nic neudělal: ' + plan.err); return; }
+  setTempo(d, plan.rate - 1, false);
+  seek(d, curPos(d) + phaseShift({ pos: curPos(d), beat1: d.beat1, bpm: d.bpm }, { pos: curPos(o), beat1: o.beat1, bpm: o.bpm }, plan.mult));
+  d.synced = true;
+  say('Sync: tempo ' + (d.bpm * (1 + d.tempo)).toFixed(1) + ' BPM' + (plan.mult !== 1 ? ' (podle ' + (plan.mult === 2 ? 'poloviny' : 'dvojnásobku') + ' druhého decku)' : '') + '.');
+}
+function toggleMon(d) { d.mon = !d.mon; applyRouting(); }
+function setBpm(d, bpm) {
+  if (!d.buf) return;
+  d.bpm = Math.max(30, Math.min(300, bpm)); const P = 60 / d.bpm; d.beat1 = ((d.beat1 % P) + P) % P; d.synced = false; saveMeta(d);
+}
+function setBeatHere(d) { if (d.buf && d.bpm) { const P = 60 / d.bpm; d.beat1 = ((curPos(d) % P) + P) % P; saveMeta(d); } }
+
+// ---- displej se nesmí vypnout ----
+let wake = null;
+function wakeUpdate() {
+  const need = decks.some(d => d.playing);
+  if (need && !wake && 'wakeLock' in navigator) {
+    wake = 'pending';
+    navigator.wakeLock.request('screen').then(w => { wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; }); if (!decks.some(d => d.playing)) { w.release().catch(() => {}); wake = null; } })
+      .catch(e => { wake = null; log('wake lock: ' + e.message); });
+  } else if (!need && wake && wake !== 'pending') { const w = wake; wake = null; w.release().catch(() => {}); }
+}
+
+// ---- nahrání skladby na deck ----
+function probeDuration(file) {
+  return new Promise(res => {
+    const a = new Audio(), u = URL.createObjectURL(file); a.preload = 'metadata';
+    const done = v => { a.onloadedmetadata = a.onerror = null; a.removeAttribute('src'); URL.revokeObjectURL(u); res(v); };
+    a.onloadedmetadata = () => done(isFinite(a.duration) ? a.duration : null); a.onerror = () => done(null); setTimeout(() => done(null), 4000); a.src = u;
   });
 }
-$('tone').onclick = async () => {
-  ensureCtx(); await ctx.resume();
-  const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = 0.4 * Math.sin(2*Math.PI*440*i/ctx.sampleRate);
-  startSrc(b, 'tón 440 Hz'); $('ev2').textContent = 'Hraje tón 440 Hz – stav ' + ctx.state;
-};
-$('stop').onclick = () => { stopAll(); $('ev2').textContent = 'Zastaveno.'; };
+function runSliced(gen, budget = 10) {
+  return new Promise((res, rej) => {
+    const step = () => { const t0 = performance.now(); try { for (;;) { const r = gen.next(); if (r.done) return res(r.value); if (performance.now() - t0 > budget) return setTimeout(step, 0); } } catch (e) { rej(e); } };
+    step();
+  });
+}
+function* calcPeaks(buf, W) {
+  const chs = []; for (let c = 0; c < buf.numberOfChannels; c++) chs.push(buf.getChannelData(c));
+  const per = Math.max(1, Math.floor(buf.length / W)), out = new Float32Array(W);
+  for (let i = 0; i < W; i++) {
+    let m = 0; const e = Math.min(buf.length, (i + 1) * per);
+    for (const ch of chs) for (let j = i * per; j < e; j += 8) { const v = Math.abs(ch[j]); if (v > m) m = v; }
+    out[i] = m; if ((i % 40) === 39) yield;
+  }
+  return out;
+}
+function unloadDeck(d) {
+  if (d.src) stopSource(d);
+  Object.assign(d, { buf: null, wf: null, name: '', key: null, playing: false, posAt: 0, tempo: 0, nudge: 1, rate: 1, loop: null, cue: 0, cues: [null, null, null, null], cueHold: false, bpm: 0, beat1: 0, synced: false, analyzing: false });
+}
+async function loadFile(d, f) {
+  if (d.playing) { say('Tenhle deck právě hraje. Nejdřív ho zastav.'); return; }
+  ensureAudio();                                                                  // musí proběhnout hned z ťuknutí
+  const tok = ++d.token; unloadDeck(d); d.loading = true; d.name = f.name;
+  const fail = m => { if (tok === d.token) { unloadDeck(d); d.loading = false; } say(m); };
+  try {
+    const dur = await probeDuration(f);
+    if (tok !== d.token) return;
+    if (dur && dur > MAXDUR) return fail('Skladba „' + f.name + '“ je delší než 12 minut, tu nenahraju (došla by paměť).');
+    const buf = await ctx.decodeAudioData(await f.arrayBuffer());
+    if (tok !== d.token) return;
+    if (buf.duration > MAXDUR) return fail('Skladba „' + f.name + '“ je delší než 12 minut, tu nenahraju (došla by paměť).');
+    d.buf = buf; d.key = keyOf(f);
+    const peaks = await runSliced(calcPeaks(buf, 800));
+    if (tok !== d.token) return;
+    d.wf = renderWave(peaks);
+    const m = metaAll[d.key];
+    if (m) { d.bpm = m.bpm || 0; d.beat1 = m.beat1 || 0; d.cue = m.cue || 0; d.cues = (m.cues || []).concat([null, null, null, null]).slice(0, 4); }
+    if (!d.bpm) {
+      d.analyzing = true;
+      const chans = []; for (let c = 0; c < buf.numberOfChannels; c++) chans.push(buf.getChannelData(c));
+      const r = await runSliced(detectBpm(chans, buf.sampleRate));
+      if (tok !== d.token) return;
+      d.analyzing = false;
+      if (r) { d.bpm = r.bpm; d.beat1 = r.beat1; } else say('BPM se nepodařilo určit, nastav ho ručně tlačítky.');
+      saveMeta(d);
+    }
+    d.loading = false;
+    log('nahráno: ' + f.name + ' ' + buf.duration.toFixed(0) + ' s, BPM ' + d.bpm);
+  } catch (e) {
+    log('nahrání selhalo: ' + (e.name || '') + ' ' + e.message);
+    fail('Skladbu „' + f.name + '“ se nepodařilo rozbalit. Zkus MP3 nebo M4A.');
+  }
+}
 
-// po hovoru nebo návratu do appky obnov zvuk
+// ---- křivka skladby ----
+let COL = null;
+const colors = () => COL || (COL = { wave: css('--wave'), played: css('--wave-played'), bg: css('--wave-bg'), head: css('--playhead'), loop: css('--loopfill'), c0: css('--c0'), c1: css('--c1') });
+function renderWave(peaks) {
+  let mx = 0; for (const p of peaks) if (p > mx) mx = p; mx = mx || 1;
+  const mk = col => { const c = document.createElement('canvas'); c.width = peaks.length; c.height = 72; const g = c.getContext('2d'); g.fillStyle = col;
+    for (let x = 0; x < peaks.length; x++) { const h = Math.max(1, peaks[x] / mx * 68); g.fillRect(x, 36 - h / 2, 1, h); } return c; };
+  return { dim: mk(colors().wave), lit: mk(colors().played) };
+}
+function drawWave(d) {
+  const c = d.ui.wave, g = c.getContext('2d'), W = c.width, H = c.height;
+  const C = colors(); g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  if (!d.buf || !d.wf) return;
+  const dur = d.buf.duration, X = s => s / dur * W, pos = curPos(d), px = Math.max(1, Math.round(X(pos)));
+  g.drawImage(d.wf.dim, 0, 0); g.drawImage(d.wf.lit, 0, 0, px, H, 0, 0, px, H);
+  if (d.loop) { g.fillStyle = C.loop; g.fillRect(X(d.loop.start), 0, Math.max(2, X(d.loop.end) - X(d.loop.start)), H); }
+  d.cues.forEach((c2, i) => { if (c2 != null) { g.fillStyle = d.i ? C.c1 : C.c0; g.fillRect(X(c2) - 1, 0, 3, H); g.font = 'bold 14px sans-serif'; g.fillText(i + 1, X(c2) + 4, 14); } });
+  g.fillStyle = C.head; g.fillRect(X(pos) - 1, 0, 3, H);
+}
+
+// ---- ovládání z kontroleru ----
+const HELP = {
+  play:   ['Play / pauza', 'Spustí skladbu nebo ji pozastaví.', 'Skladbu pustíš přesně ve chvíli, kdy ji chceš do mixu.'],
+  cue:    ['Cue', 'V pauze uloží bod, ze kterého skladba začíná. Dokud držíš, hraje z něj, po puštění se vrátí. Při hraní skočí zpět na bod a zastaví.', 'Připravíš si přesný začátek další skladby a poslechneš si ho dřív, než ji pustíš.'],
+  sync:   ['Sync', 'Srovná tempo a doby tohoto decku podle druhého.', 'Obě skladby jedou stejně rychle a jejich doby do sebe zapadnou, takže se při přechodu netlučou.'],
+  sPlay:  ['Shift + Play', 'Vrátí skladbu na začátek a zastaví ji.', 'Rychle začneš od začátku.'],
+  sCue:   ['Shift + Cue', 'V této verzi nic nedělá.', ''],
+  sSync:  ['Shift + Sync', 'Zapne nebo vypne příposlech tohoto decku: v levém uchu slyšíš tenhle deck, v pravém hlavní mix.', 'Další skladbu si poslechneš a naladíš dřív, než ji pustíš všem.'],
+  'pad-cue':    ['Pad, režim Cue', 'Prázdný pad uloží místo ve skladbě, obsazený na něj okamžitě skočí.', 'Uložená místa (třeba začátek refrénu) jsou rychlé skoky.'],
+  'pad-cue-s':  ['Shift + pad, režim Cue', 'Smaže uložené místo.', ''],
+  'pad-loop':   ['Pad, režim Loop', 'Smyčka o 1, 2, 4 nebo 8 dobách od nejbližší doby. Stejný pad ji vypne.', 'Smyčka natáhne skladbu, když potřebuješ víc času na přechod.'],
+  'pad-loop-s': ['Shift + pad, režim Loop', 'V této verzi nic nedělá.', ''],
+  'pad-fx':     ['Pad, režim FX', 'Efekty zatím nic.', ''], 'pad-fx-s': ['Shift + pad, režim FX', 'Zatím nic.', ''],
+  'pad-smp':    ['Pad, režim Sample', 'Samply zatím nic.', ''], 'pad-smp-s': ['Shift + pad, režim Sample', 'Zatím nic.', ''],
+  vol:    ['Volume', 'Hlasitost tohoto decku.', 'Hlasitostí postupně zesiluješ příchozí skladbu a ztlumuješ odcházející.'],
+  mid:    ['Medium', 'Středy: uprostřed beze změny, vlevo je téměř vypne.', 'Když se dvě skladby perou o zpěv a melodie, jedné středy ubereš.'],
+  bass:   ['Bass', 'Hloubky: uprostřed beze změny, vlevo je téměř vypne.', 'Při přechodu se jedné skladbě bas stáhne, aby se dva basy netloukly.'],
+  jog:    ['Jog', 'Při hraní krátce zrychlí nebo zpomalí skladbu, v pauze posouvá pozici.', 'Jemně doladíš, aby doby obou skladeb šly přesně na sebe.'],
+  sJog:   ['Shift + Jog', 'Mění tempo skladby (až ±8 %). S tempem se mění i výška tónu.', 'Dorovnáš rychlost skladby k té druhé.'],
+  xf:     ['Crossfader', 'Přelévá zvuk mezi levým a pravým deckem, uprostřed hrají oba stejně silně.', 'Plynulý přechod z jedné skladby do druhé.'],
+  shift:  ['Shift', 'Drží se spolu s jiným tlačítkem a vyvolá jeho druhou funkci.', ''],
+  mode:   ['Mode', 'V této verzi nic nedělá (režim padů se přepíná na kontroleru).', ''],
+  rec:    ['REC', 'V této verzi nic nedělá.', ''], sRec: ['Shift + REC', 'V této verzi nic nedělá.', ''],
+  scratch:['Scratch', 'V této verzi nic nedělá.', ''], sScratch: ['Shift + Scratch', 'V této verzi nic nedělá.', ''],
+};
+let helpOn = store.get('help', true), helpUntil = 0;
+function showHelp(ev) {
+  if (ev.down === false) return;
+  const key = ev.a === 'pad' ? 'pad-' + ev.mode + (ev.shift ? '-s' : '') : ev.a, h = HELP[key]; if (!h) return;
+  const el = $('help'), side = ev.d == null ? '' : (ev.d ? 'Pravý deck · ' : 'Levý deck · ');
+  el.innerHTML = '';
+  const b = document.createElement('b'); b.textContent = side + h[0]; el.appendChild(b);
+  el.appendChild(document.createTextNode(' – ' + h[1] + ' '));
+  if (h[2]) { const i = document.createElement('i'); i.textContent = 'K čemu: ' + h[2]; el.appendChild(i); }
+  helpUntil = nowS() + 9;
+}
+function setKnob(d, k, v) { d[k] = v; applyKnob(d, k); }
+function route(ev) {
+  if (helpOn) showHelp(ev);
+  const d = ev.d != null ? decks[ev.d] : null;
+  switch (ev.a) {
+    case 'play': if (ev.down) onPlay(d); break;
+    case 'cue': if (ev.down) cueDown(d); else cueUp(d); break;
+    case 'sync': if (ev.down) doSync(d); break;
+    case 'sPlay': if (ev.down) toStart(d); break;
+    case 'sSync': if (ev.down) toggleMon(d); break;
+    case 'pad':
+      if (!ev.down) break;
+      if (ev.mode === 'cue') cuePad(d, ev.i, ev.shift);
+      else if (ev.mode === 'loop') { if (!ev.shift) loopPad(d, ev.i); }
+      else say((ev.mode === 'fx' ? 'Efekty' : 'Samply') + ': zatím nic.');
+      break;
+    case 'vol': case 'mid': case 'bass': setKnob(d, ev.a, ev.v); break;
+    case 'xf': xfv = ev.v; applyXf(); break;
+    case 'jog': jog(d, jogDelta(ev.v)); break;
+    case 'sJog': { const ok = d.jogT.push(jogDelta(ev.v), nowS()); if (ok) jogTempo(d, ok); break; }
+  }
+}
+
+// ---- MIDI ----
+let midiAcc = null, bound = new Set(), outPort = null, connected = false, hello = false, midiCount = 0, lastMidi = '', midiErr = '';
+const ledCache = new Map();
+function ledSet(n, on) {
+  if (!outPort || ledCache.get(n) === on) return; ledCache.set(n, on);
+  try { outPort.send([0x90, n, on ? 0x7F : 0]); } catch (e) { log('LED: ' + e.message); }
+}
+function cueOn(d) { return !!d.buf && (d.cueHold || (!d.playing && Math.abs(d.posAt - d.cue) < 0.02)); }
+function refreshLeds() {
+  if (!outPort) return;
+  decks.forEach((d, i) => {
+    const m = DECK_MAP[i], both = (a, b, on) => { ledSet(a, on); ledSet(b, on); };   // totéž i na číslo shiftované varianty
+    both(m.play, m.sPlay, d.playing); both(m.cue, m.sCue, cueOn(d)); both(m.sync, m.sSync, d.synced);
+    for (let k = 0; k < 4; k++) {
+      both(m.pad.cue + k, m.sPad.cue + k, d.cues[k] != null);
+      both(m.pad.loop + k, m.sPad.loop + k, !!d.loop && d.loop.n === [1, 2, 4, 8][k]);
+      both(m.pad.fx + k, m.sPad.fx + k, false); both(m.pad.smp + k, m.sPad.smp + k, false);
+    }
+  });
+}
+function onMidi(e) {
+  midiCount++; lastMidi = Array.from(e.data, x => x.toString(16).padStart(2, '0')).join(' ');
+  const ev = decodeMidi(e.data); if (ev) { try { route(ev); } catch (err) { log('MIDI chyba: ' + err.message); } }
+}
+const isDJ = p => /DJControl Compact/i.test(p.name || '');
+function scanMidi() {
+  const ins = [...midiAcc.inputs.values()].filter(isDJ), now = new Set(ins);
+  bound.forEach(p => { if (!now.has(p)) p.onmidimessage = null; });
+  ins.forEach(p => { p.onmidimessage = onMidi; });                                   // přiřazení, ne addEventListener: opakované události nic nezdvojí
+  bound = now;
+  outPort = [...midiAcc.outputs.values()].find(p => isDJ(p) && p.state !== 'disconnected') || null;
+  const isConn = ins.some(p => p.state !== 'disconnected');
+  if (isConn && !connected) { connected = true; hello = false; ledCache.clear(); log('kontroler připojen'); }
+  if (!isConn && connected) { connected = false; hello = false; ledCache.clear(); log('kontroler odpojen'); }
+  if (connected && outPort && !hello) { hello = true; try { outPort.send([0xB0, 0x7F, 0x7F]); } catch (e) { log('hello: ' + e.message); } refreshLeds(); }
+  updateChips();
+}
+async function initMidi() {
+  if (!navigator.requestMIDIAccess) { midiErr = 'Web MIDI tu není (otevři v MIDIWeb)'; updateChips(); return; }
+  try { midiAcc = await navigator.requestMIDIAccess(); midiAcc.onstatechange = scanMidi; midiErr = ''; scanMidi(); }
+  catch (e) { midiErr = 'MIDI nejde: ' + e.message; log(midiErr); updateChips(); }
+}
+function updateChips() {
+  const a = $('chipAudio');
+  const run = ctx && ctx.state === 'running';
+  a.textContent = run ? 'Zvuk ✓' : ctx ? 'Zvuk: ťukni na displej' : 'Zvuk: ťukni na displej';
+  a.className = 'chip ' + (run ? 'ok' : 'warn');
+  const m = $('chipMidi'); m.textContent = connected ? 'Kontroler ✓' : (midiErr || 'Kontroler odpojen');
+  m.className = 'chip ' + (connected ? 'ok' : 'bad');
+  $('btnMidi').hidden = !!midiAcc;
+}
+
+// ---- knihovna skladeb (jen odkazy na vybrané soubory, nic se nekopíruje) ----
+const AUDIO = /\.(mp3|m4a|aac|wav|aif|aiff|flac)$/i;
+let library = [], libTarget = 0;
+function renderLib() {
+  $('btnLib').textContent = 'Skladby (' + library.length + ')';
+  $('libTitle').textContent = 'Vyber skladbu pro ' + (libTarget ? 'PRAVÝ' : 'LEVÝ') + ' deck';
+  const list = $('libList'); list.innerHTML = '';
+  if (!library.length) { list.textContent = 'Zatím žádná hudba. Ťukni na Načíst hudbu a vyber víc skladeb najednou (MP3 nebo M4A).'; return; }
+  library.forEach(f => {
+    const b = document.createElement('button'), k = keyOf(f), m = metaAll[k], on = decks.findIndex(d => d.key === k);
+    const n = document.createElement('span'); n.textContent = f.name;
+    const s = document.createElement('small'); s.textContent = (m && m.bpm ? m.bpm.toFixed(1) + ' BPM · ' : '') + (f.size / 1048576).toFixed(1) + ' MB' + (on >= 0 ? ' · na ' + (on ? 'pravém' : 'levém') + ' decku' : '');
+    b.append(n, s);
+    b.onclick = () => { $('lib').hidden = true; loadFile(decks[libTarget], f); };
+    list.appendChild(b);
+  });
+}
+function openLib(i) { libTarget = i; renderLib(); $('lib').hidden = false; }
+$('inFiles').onchange = e => {
+  const add = [...e.target.files].filter(f => AUDIO.test(f.name));
+  for (const f of add) if (!library.some(x => keyOf(x) === keyOf(f))) library.push(f);
+  log('vybráno ' + e.target.files.length + ' souborů, zvukových ' + add.length);
+  if (add.length < e.target.files.length) say('Některé soubory nejsou zvukové a přeskočil jsem je.');
+  library.sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+  renderLib(); if (add.length && $('lib').hidden) openLib(libTarget);
+};
+$('btnLib').onclick = () => openLib(libTarget);
+$('libClose').onclick = () => { $('lib').hidden = true; };
+
+// ---- sestavení displeje ----
+function makeBar(el, horizontal, cb) {
+  const set = e => { const r = el.getBoundingClientRect(); const f = horizontal ? (e.clientX - r.left) / r.width : 1 - (e.clientY - r.top) / r.height; cb(Math.round(Math.max(0, Math.min(1, f)) * 127)); };
+  el.addEventListener('pointerdown', e => { el.setPointerCapture(e.pointerId); set(e); });
+  el.addEventListener('pointermove', e => { if (el.hasPointerCapture(e.pointerId)) set(e); });
+}
+const tpl = $('deckTpl');
+decks.forEach(d => {
+  const node = tpl.content.firstElementChild.cloneNode(true); node.dataset.deck = d.i; $('slot' + d.i).appendChild(node);
+  const q = k => node.querySelector('[data-k="' + k + '"]'); d.ui.q = q;
+  ['tag', 'title', 'time', 'wave', 'bpm', 'tempo', 'beat', 'play', 'cue', 'sync', 'mon'].forEach(k => { d.ui[k] = q(k); });
+  d.ui.tag.textContent = d.i ? 'PRAVÝ' : 'LEVÝ';
+  q('load').onclick = () => openLib(d.i);
+  q('play').onclick = () => onPlay(d); q('sync').onclick = () => doSync(d); q('mon').onclick = () => toggleMon(d);
+  const cue = q('cue'); cue.addEventListener('pointerdown', e => { cue.setPointerCapture(e.pointerId); cueDown(d); }); cue.addEventListener('pointerup', () => cueUp(d)); cue.addEventListener('pointercancel', () => cueUp(d));
+  q('half').onclick = () => setBpm(d, d.bpm / 2); q('dbl').onclick = () => setBpm(d, d.bpm * 2);
+  q('bpmDn').onclick = () => setBpm(d, Math.round((d.bpm - 0.1) * 100) / 100); q('bpmUp').onclick = () => setBpm(d, Math.round((d.bpm + 0.1) * 100) / 100);
+  q('here').onclick = () => setBeatHere(d);
+  q('tdn').onclick = () => setTempo(d, d.tempo - 0.005, true); q('tup').onclick = () => setTempo(d, d.tempo + 0.005, true);
+  for (let i = 0; i < 4; i++) { q('cp' + i).onclick = () => cuePad(d, i, false); q('lp' + i).onclick = () => loopPad(d, i); d.ui['cp' + i] = q('cp' + i); d.ui['lp' + i] = q('lp' + i); }
+});
+document.querySelectorAll('[data-bar]').forEach(el => {
+  const [a, k] = el.dataset.bar.split(':');
+  if (el.dataset.bar === 'xf') makeBar(el, true, v => { xfv = v; applyXf(); });
+  else makeBar(el, false, v => setKnob(decks[+a], k, v));
+});
+$('btnHelp').onclick = () => { helpOn = !helpOn; store.set('help', helpOn); if (!helpOn) $('help').textContent = ''; $('btnHelp').textContent = 'Nápověda: ' + (helpOn ? 'zap' : 'vyp'); };
+$('btnHelp').textContent = 'Nápověda: ' + (helpOn ? 'zap' : 'vyp');
+$('btnMidi').onclick = initMidi;
+$('ver').textContent = 'v' + VERSION;
+$('ver').onclick = () => { diagOpen = true; $('diag').hidden = false; renderDiag(); };
+$('diagClose').onclick = () => { diagOpen = false; $('diag').hidden = true; };
+function renderDiag() {
+  const mb = decks.reduce((s, d) => s + (d.buf ? d.buf.length * d.buf.numberOfChannels * 4 / 1048576 : 0), 0);
+  const ports = midiAcc ? [...midiAcc.inputs.values()].map(p => p.name + '[' + p.state + ']').join(', ') : 'MIDI nezapnuto';
+  $('diagText').textContent = [
+    'Verze ' + VERSION, 'UA: ' + navigator.userAgent, 'Chyb: ' + errCount,
+    'Zvuk: ' + (ctx ? ctx.state + ', ' + ctx.sampleRate + ' Hz, latence ' + (ctx.baseLatency || 0).toFixed(3) + '/' + (ctx.outputLatency || 0).toFixed(3) + ' s' : 'nespuštěn'),
+    'audioSession: ' + (navigator.audioSession ? navigator.audioSession.type : 'není') + ' | wakeLock: ' + ('wakeLock' in navigator ? (wake && wake !== 'pending' ? 'drží' : 'nedrží') : 'není'),
+    'MIDI vstupy: ' + ports, 'Zpráv z kontroleru: ' + midiCount + ', poslední: ' + (lastMidi || '–') + ', LED port: ' + (outPort ? 'ano' : 'ne'),
+    'Rozbalená hudba: ' + mb.toFixed(0) + ' MB', 'Paměť ' + (localStorage ? 'ok' : '?'), '', ...logs.slice(-60),
+  ].join('\n');
+}
+
+// ---- hlavní smyčka displeje (20×/s) ----
+function tick() {
+  const t = nowS();
+  decks.forEach(d => {
+    if (d.playing) {                                                              // jog při hraní: krátké zrychlení nebo zpomalení
+      const eff = d.jogN.eff(t), mul = eff === 0 ? 1 : 1 + Math.max(-0.1, Math.min(0.1, eff * 0.0015));
+      if (mul === 1 ? d.nudge !== 1 : Math.abs(mul - d.nudge) > 0.0004) { d.nudge = mul; setRate(d); }
+    } else if (d.nudge !== 1) { d.nudge = 1; setRate(d); }
+    const u = d.ui, pos = curPos(d), dur = d.buf ? d.buf.duration : 0;
+    setText(u.title, d.loading ? 'Načítám ' + d.name + '…' : d.buf ? d.name : 'ťukni a vyber skladbu');
+    setText(u.time, fmtTime(pos) + ' / ' + fmtTime(dur));
+    setText(u.bpm, d.analyzing ? 'počítám BPM…' : d.bpm ? (d.bpm * (1 + d.tempo)).toFixed(1) + ' BPM' : '— BPM');
+    setText(u.tempo, (d.tempo >= 0 ? '+' : '−') + Math.abs(d.tempo * 100).toFixed(1).replace('.', ',') + ' %');
+    u.play.classList.toggle('on', d.playing); u.cue.classList.toggle('on', cueOn(d)); u.sync.classList.toggle('on', d.synced); u.mon.classList.toggle('on', d.mon);
+    u.beat.classList.toggle('on', !!(d.playing && d.bpm && frac((pos - d.beat1) / (60 / d.bpm)) < 0.2));
+    setText(u.play, d.playing ? '❚❚' : '▶');
+    for (let k = 0; k < 4; k++) { u['cp' + k].classList.toggle('on', d.cues[k] != null); u['lp' + k].classList.toggle('on', !!d.loop && d.loop.n === [1, 2, 4, 8][k]); }
+    drawWave(d);
+    ['vol', 'mid', 'bass'].forEach(k => { const el = document.querySelector('[data-bar="' + d.i + ':' + k + '"]'); el.style.setProperty('--v', d[k] / 127); });
+  });
+  document.querySelector('[data-bar="xf"]').style.setProperty('--v', xfv / 127);
+  if (helpOn && t > helpUntil && $('help').textContent !== 'Sáhni na ovladač a řeknu ti, co dělá.') $('help').textContent = 'Sáhni na ovladač a řeknu ti, co dělá.';
+  refreshLeds();
+  if (diagOpen) renderDiag();
+}
+setInterval(tick, 50);
+
+// ---- zvuk po hovoru, po návratu do appky, po ťuknutí ----
+const unlock = () => { ensureAudio(); };
+document.addEventListener('click', unlock, true); document.addEventListener('touchend', unlock, true);
 document.addEventListener('visibilitychange', () => {
   log('viditelnost: ' + document.visibilityState);
-  if (document.visibilityState === 'visible') { if (ctx && ctx.state !== 'running') ctx.resume().catch(e => log('resume: ' + e.message)); if (playing) acquireWake(); }
+  if (document.visibilityState === 'visible') { if (ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); wake = wake === 'pending' ? null : wake; wakeUpdate(); }
 });
-
-// ---- 3. pozice při hraní (v letadle musí běžet dál) ----
-setInterval(() => {
-  $('ev3').textContent = playing
-    ? 'Hraje ' + (ctx.currentTime - startedAt).toFixed(0) + ' s, stav ' + ctx.state + ', online=' + navigator.onLine
-    : 'Nic nehraje. (online=' + navigator.onLine + ')';
-}, 500);
-
-// ---- 4. načtení stránky ----
-$('ev4').textContent = 'Stránka se načetla v ' + hh(t0) + ', online=' + navigator.onLine + '. Když to vidíš bez signálu, je to ANO.';
-
-// ---- 5. paměť ----
-const DB = 'dj0';
-function idb() { return new Promise((res, rej) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-async function idbGet(k) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
-async function idbSet(k, v) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
-async function showMem() {
-  let ls = null, ix = null;
-  try { ls = localStorage.getItem('dj0.val'); } catch (e) { ls = 'chyba: ' + e.message; }
-  try { ix = await idbGet('val'); } catch (e) { ix = 'chyba: ' + e.message; }
-  $('ev5').textContent = 'Minule uloženo – localStorage: ' + (ls || 'nic') + ' | IndexedDB: ' + (ix || 'nic');
-  log('paměť: ls=' + ls + ' idb=' + ix);
-}
-$('wr').onclick = async () => {
-  const v = String(Math.floor(1000 + Math.random()*9000)) + ' (' + hh(new Date()) + ')';
-  try { localStorage.setItem('dj0.val', v); } catch (e) { log('ls zápis: ' + e.message); }
-  try { await idbSet('val', v); } catch (e) { log('idb zápis: ' + e.message); }
-  $('ev5').textContent = 'Zapsáno: ' + v + ' – teď appku úplně zavři a otevři.';
-};
-showMem();
-
-// ---- 6. displej ----
-let wake = null;
-async function acquireWake() {
-  if (!('wakeLock' in navigator)) { $('ev6').textContent = 'Screen Wake Lock v tomto prohlížeči NEEXISTUJE.'; return; }
-  if (wake) return;
-  try {
-    wake = await navigator.wakeLock.request('screen');
-    wake.addEventListener('release', () => { log('wake lock uvolněn'); wake = null; });
-    $('ev6').textContent = 'Zámek displeje získán (od ' + hh(new Date()) + '). Nech telefon ležet.';
-  } catch (e) { $('ev6').textContent = 'Zámek displeje NEJDE: ' + e.name + ' ' + e.message; }
-}
-function releaseWake() { if (wake) { wake.release().catch(()=>{}); wake = null; } }
-$('ev6').textContent = 'wakeLock v prohlížeči: ' + ('wakeLock' in navigator ? 'je' : 'NENÍ') + '. Zámek se vezme při přehrání.';
-
-// ---- 7. MIDI ----
-let midiCount = 0, lastMsg = '', midiPorts = '';
-function showMidi() {
-  $('ev7').textContent = 'Porty: ' + midiPorts + '\nZpráv z DJControl Compact: ' + midiCount + ' | poslední: ' + (lastMsg || '–') + ' | hraje hudba: ' + (playing ? 'ano' : 'ne');
-}
-$('ev7').style.whiteSpace = 'pre-wrap';
-$('midiOn').onclick = async () => {
-  if (!navigator.requestMIDIAccess) { $('ev7').textContent = 'Web MIDI v tomto prohlížeči NEEXISTUJE (jsi v MIDIWeb?).'; return; }
-  try {
-    const acc = await navigator.requestMIDIAccess();
-    const wire = () => {
-      const names = [];
-      acc.inputs.forEach(inp => {
-        names.push(inp.name);
-        if (/DJControl Compact/i.test(inp.name)) inp.onmidimessage = e => {
-          if (e.data[0] >= 0xF0) return;               // hodiny a pod. nepočítej
-          midiCount++; lastMsg = [...e.data].map(x => x.toString(16).padStart(2, '0')).join(' '); showMidi();
-        };
-      });
-      midiPorts = names.join(', ') || 'žádné';
-      showMidi();
-    };
-    acc.onstatechange = e => { log('MIDI ' + e.port.name + ' ' + e.port.state); wire(); };
-    wire();
-  } catch (e) { $('ev7').textContent = 'MIDI NEJDE: ' + e.name + ' ' + e.message; }
-};
-setInterval(() => { if (playing && midiPorts) showMidi(); }, 1000);
+try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+log('start ' + VERSION + ' | online=' + navigator.onLine); log('UA: ' + navigator.userAgent);
+renderLib(); updateChips(); initMidi();
 </script>
 </body>
 </html>
